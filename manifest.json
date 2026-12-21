@@ -1,0 +1,53 @@
+{
+  "name": "Dobarlan — Karatay & Dönüşüm Takipçisi",
+  "short_name": "Dobarlan",
+  "description": "Kişisel zayıflama, Karatay beslenme, eklem dostu antrenman ve günlük alışkanlık takip PWA uygulaması.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0D0E0D",
+  "theme_color": "#0D0E0D",
+  "lang": "tr",
+  "categories": ["health", "fitness", "lifestyle"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Bugün Rutini",
+      "short_name": "Bugün",
+      "url": "./index.html?tab=today",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Sabah Antrenmanı",
+      "short_name": "Antrenman",
+      "url": "./index.html?tab=workout",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "AI Karatay Uzmanı",
+      "short_name": "Beslenme",
+      "url": "./index.html?tab=nutrition",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
