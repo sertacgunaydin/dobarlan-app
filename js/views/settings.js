@@ -16,7 +16,12 @@ import {
   exportAllMediaAsBase64,
   importMediaFromBase64
 } from '../db.js';
-import { testGeminiConnection } from '../gemini.js';
+import {
+  DEFAULT_GEMINI_MODEL,
+  PRESET_GEMINI_MODELS,
+  testGeminiConnection,
+  fetchAvailableGeminiModels
+} from '../gemini.js';
 import {
   getNotificationPermission,
   requestNotificationPermission,
@@ -192,18 +197,34 @@ export async function openSettingsModal(ctx) {
         </div>
 
         <div class="field">
-          <label for="aiModelSelect">Gemini Modeli</label>
+          <div class="row-between">
+            <label for="aiModelSelect">Gemini Modeli</label>
+            <button type="button" class="link-neon" id="fetchModelsBtn" style="font-size:12px;">Hesabımdaki Modelleri Getir</button>
+          </div>
           <select id="aiModelSelect" class="select">
-            <option value="gemini-2.5-flash" ${ai.model === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash (Önerilen • Hızlı &amp; Fotoğraf Destekli)</option>
-            <option value="gemini-2.0-flash" ${ai.model === 'gemini-2.0-flash' ? 'selected' : ''}>gemini-2.0-flash</option>
-            <option value="gemini-2.5-pro" ${ai.model === 'gemini-2.5-pro' ? 'selected' : ''}>gemini-2.5-pro (Detaylı Analiz)</option>
+            ${(() => {
+              const curModel = (ai.model || DEFAULT_GEMINI_MODEL).trim();
+              const existsInPreset = PRESET_GEMINI_MODELS.some(m => m.id === curModel);
+              const list = existsInPreset
+                ? PRESET_GEMINI_MODELS
+                : [{ id: curModel, label: `${curModel} (Kayıtlı)` }, ...PRESET_GEMINI_MODELS];
+              return list.map(m => `<option value="${escapeHtml(m.id)}" ${curModel === m.id ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('')
+                + `<option value="__custom__">Özel model adı gir...</option>`;
+            })()}
           </select>
+        </div>
+
+        <div class="field hidden" id="customModelField">
+          <label for="aiCustomModelInput">Özel Model Kodu (Ör. gemini-3.5-flash-lite)</label>
+          <input type="text" id="aiCustomModelInput" class="input" placeholder="gemini-3.5-flash-lite" />
         </div>
 
         <div class="row" style="gap:8px;">
           <button type="button" class="btn btn-neon-soft" style="flex:1;" id="saveAiBtn">AI Ayarlarını Kaydet</button>
           <button type="button" class="btn btn-ghost" id="testAiBtn">Bağlantıyı Test Et</button>
         </div>
+
+        <div id="aiTestStatusBox" class="hidden" style="padding:10px 12px;border-radius:12px;font-size:12.5px;line-height:1.45;word-break:break-word;"></div>
       </section>
 
       <div class="divider"></div>
@@ -329,16 +350,76 @@ export async function openSettingsModal(ctx) {
       });
 
       // Gemini AI
+      const modelSelect = body.querySelector('#aiModelSelect');
+      const customField = body.querySelector('#customModelField');
+      const customInput = body.querySelector('#aiCustomModelInput');
+      const statusBox = body.querySelector('#aiTestStatusBox');
+
+      const getSelectedModel = () => {
+        if (modelSelect.value === '__custom__') {
+          return (customInput.value || '').trim() || DEFAULT_GEMINI_MODEL;
+        }
+        return modelSelect.value;
+      };
+
+      const showAiStatus = (msg, ok = true) => {
+        if (!statusBox) return;
+        statusBox.classList.remove('hidden');
+        statusBox.style.background = ok ? 'var(--neon-dim)' : 'var(--danger-dim)';
+        statusBox.style.border = ok ? '1px solid var(--neon-border)' : '1px solid rgba(255,94,108,0.4)';
+        statusBox.style.color = ok ? 'var(--neon)' : '#FFD5D9';
+        statusBox.textContent = msg;
+      };
+
+      modelSelect?.addEventListener('change', () => {
+        if (modelSelect.value === '__custom__') {
+          customField.classList.remove('hidden');
+          customInput.focus();
+        } else {
+          customField.classList.add('hidden');
+        }
+      });
+
       body.querySelector('#toggleKeyVisBtn')?.addEventListener('click', () => {
         const inp = body.querySelector('#aiApiKey');
         inp.type = inp.type === 'password' ? 'text' : 'password';
       });
 
+      body.querySelector('#fetchModelsBtn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const key = body.querySelector('#aiApiKey').value.trim();
+        if (!key) {
+          showAiStatus('Önce yukarıya Gemini API anahtarını yapıştır.', false);
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Yükleniyor...';
+        try {
+          const models = await fetchAvailableGeminiModels(key);
+          if (!models.length) {
+            showAiStatus('Bu anahtarla kullanılabilir metin/görsel modeli bulunamadı.', false);
+          } else {
+            modelSelect.innerHTML = models
+              .map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.id)} (${escapeHtml(m.displayName)})</option>`)
+              .join('') + `<option value="__custom__">Özel model adı gir...</option>`;
+            customField.classList.add('hidden');
+            showAiStatus(`Hesabınla uyumlu ${models.length} model listelendi! İlk sıradaki "${models[0].id}" seçildi. Şimdi "Bağlantıyı Test Et"e tıkla.`, true);
+          }
+        } catch (err) {
+          showAiStatus(`Modeller alınamadı: ${err.message}`, false);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Hesabımdaki Modelleri Getir';
+        }
+      });
+
       body.querySelector('#saveAiBtn')?.addEventListener('click', () => {
+        const chosenModel = getSelectedModel();
         updateAiSettings({
           apiKey: body.querySelector('#aiApiKey').value.trim(),
-          model: body.querySelector('#aiModelSelect').value
+          model: chosenModel
         });
+        showAiStatus(`Ayarlar kaydedildi ✓ (Model: ${chosenModel})`, true);
         showToast('Gemini AI ayarları kaydedildi ✓');
         ctx.rerender();
       });
@@ -346,15 +427,18 @@ export async function openSettingsModal(ctx) {
       body.querySelector('#testAiBtn')?.addEventListener('click', async (e) => {
         const btn = e.currentTarget;
         const key = body.querySelector('#aiApiKey').value.trim();
-        const model = body.querySelector('#aiModelSelect').value;
+        const model = getSelectedModel();
         btn.disabled = true;
         btn.textContent = 'Test ediliyor...';
         try {
-          await testGeminiConnection(key, model);
-          updateAiSettings({ apiKey: key, model });
+          const activeModel = await testGeminiConnection(key, model);
+          updateAiSettings({ apiKey: key, model: activeModel });
+          showAiStatus(`Bağlantı başarılı ✓ Aktif model: ${activeModel} (Otomatik kaydedildi)`, true);
           showToast('Gemini API bağlantısı başarılı ✓');
+          ctx.rerender();
         } catch (err) {
-          showToast(`Hata: ${err.message}`, 'error', 4500);
+          showAiStatus(`Hata (${model}): ${err.message} — İpucu: Yukarıdan "Hesabımdaki Modelleri Getir"e tıklayıp uyumlu modeli seçebilirsin.`, false);
+          showToast('Bağlantı testi başarısız', 'error');
         } finally {
           btn.disabled = false;
           btn.textContent = 'Bağlantıyı Test Et';

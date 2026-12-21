@@ -139,7 +139,7 @@ async function renderAiSection(el, ctx, prefillPrompt = '') {
         <div class="card-header" style="margin-bottom:0;">
           <h2 class="card-title">${icon('sparkle')} Karatay AI Uzmanı</h2>
           <div class="row" style="gap:6px;">
-            <span class="card-badge neon">${escapeHtml(ai.model || 'gemini-2.5-flash')}</span>
+            <span class="card-badge neon">${escapeHtml(ai.model || 'gemini-3.5-flash-lite')}</span>
             ${history.length ? `<button type="button" class="btn btn-ghost btn-sm" id="clearChatBtn">Temizle</button>` : ''}
           </div>
         </div>

@@ -1,5 +1,5 @@
 // Dobarlan PWA Service Worker — Çevrimdışı App Shell & Statik Varlık Önbelleği
-const CACHE_NAME = 'dobarlan-pwa-v1';
+const CACHE_NAME = 'dobarlan-pwa-v2';
 
 const APP_ASSETS = [
   './',

@@ -1,5 +1,20 @@
-// Gemini API "Karatay Diyeti Uzmanı" İstemcisi (Metin + Yemek Fotoğrafı Analizi)
+// Gemini API "Karatay Diyeti Uzmanı" İstemcisi (Metin + Yemek Fotoğrafı Analizi + Canlı Model Listesi)
 import { getState, getLatestWeight } from './store.js';
+
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
+export const PRESET_GEMINI_MODELS = [
+  { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (Önerilen • Ücretsiz & Fotoğraf Destekli)' },
+  { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash (Hızlı & Güçlü)' },
+  { id: 'gemini-3.6-flash', label: 'gemini-3.6-flash' },
+  { id: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite' },
+  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash' },
+  { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash' }
+];
+
+function normalizeModelId(model) {
+  return (model || DEFAULT_GEMINI_MODEL).trim().replace(/^models\//, '');
+}
 
 export function buildKarataySystemPrompt() {
   const { profile } = getState();
@@ -26,7 +41,7 @@ export async function askKaratayAI({ text, imageBase64, imageMime = 'image/jpeg'
     throw new Error('Gemini API anahtarı tanımlı değil. Ayarlar ekranından kendi API anahtarınızı ekleyebilirsiniz.');
   }
 
-  const model = ai.model || 'gemini-2.5-flash';
+  const model = normalizeModelId(ai.model);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   // Kısa bağlam için son 6 sohbet mesajını (metin olarak) ekle
@@ -82,10 +97,44 @@ export async function askKaratayAI({ text, imageBase64, imageMime = 'image/jpeg'
   return reply;
 }
 
-export async function testGeminiConnection(apiKey, model = 'gemini-2.5-flash') {
+/**
+ * Kullanıcının API anahtarıyla gerçekten erişilebilen generateContent destekli modelleri canlı çeker.
+ */
+export async function fetchAvailableGeminiModels(apiKey) {
+  const key = (apiKey || '').trim();
+  if (!key) throw new Error('Lütfen önce Gemini API anahtarını girin.');
+
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `Modeller alınamadı (${res.status})`);
+  }
+
+  const models = (data.models || [])
+    .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+    .map(m => ({
+      id: normalizeModelId(m.name),
+      displayName: m.displayName || normalizeModelId(m.name)
+    }))
+    .filter(m => /gemini|gemma/i.test(m.id) && !/embedding|tts|imagen|veo/i.test(m.id));
+
+  // Flash-lite ve Flash modellerini öncelikli sırala
+  const score = (id) => {
+    if (/flash-lite/i.test(id)) return 1;
+    if (/flash/i.test(id)) return 2;
+    if (/pro/i.test(id)) return 3;
+    return 4;
+  };
+  models.sort((a, b) => score(a.id) - score(b.id) || b.id.localeCompare(a.id));
+  return models;
+}
+
+export async function testGeminiConnection(apiKey, model = DEFAULT_GEMINI_MODEL) {
   const key = (apiKey || '').trim();
   if (!key) throw new Error('Lütfen önce API anahtarını girin.');
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+  const cleanModel = normalizeModelId(model);
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(key)}`;
+
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -98,5 +147,5 @@ export async function testGeminiConnection(apiKey, model = 'gemini-2.5-flash') {
   if (!res.ok) {
     throw new Error(data?.error?.message || `Bağlantı hatası (${res.status})`);
   }
-  return true;
+  return cleanModel;
 }

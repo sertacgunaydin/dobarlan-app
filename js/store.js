@@ -26,7 +26,7 @@ function createInitialState() {
     reminders: JSON.parse(JSON.stringify(DEFAULT_REMINDERS)),
     ai: {
       apiKey: '',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       chatHistory: [] // [{ id, role: 'user'|'assistant', text, hasImage, ts }]
     }
   };
