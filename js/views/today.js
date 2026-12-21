@@ -1,6 +1,8 @@
 // 1. BUGÜN EKRANI — Sabah Rutini, Su Sayacı, Enerji Desteği, Karatay Kural Kutucukları & Günün Notu
 import {
   getState,
+  getAccordionOpen,
+  setAccordionOpen,
   getDayLog,
   getLatestWeight,
   getNextMilestone,
@@ -163,44 +165,59 @@ export async function renderTodayView(container, ctx) {
     `;
   }).join('');
 
+  const morningOpen = getAccordionOpen('todayMorning', true);
+  const rulesOpen = getAccordionOpen('todayRules', true);
+  const noteOpen = getAccordionOpen('todayNote', true);
+
   container.innerHTML = `
     <div class="stack">
-      <!-- 1. SABAH BAŞLANGIÇ KARTI -->
-      <section class="card card-accent">
-        <div class="card-header">
-          <h2 class="card-title">${icon('scale')} Sabah Başlangıç Kartı</h2>
-          <span class="card-badge neon">${log.weight != null ? 'Bugün Tartıldın ✓' : 'Sabah Namazı Sonrası'}</span>
-        </div>
-
-        <div class="morning-card-grid">
-          <div>
-            <div class="muted">Günün Kilosunu Hızlıca Gir</div>
-            <div class="weight-entry-row">
-              <div class="weight-input-wrap">
-                <input type="number" step="0.1" min="30" max="260" id="quickWeightInput" class="input"
-                  value="${displayWeight}" placeholder="${latestWeight}" inputmode="decimal" />
-                <span class="weight-unit">kg</span>
-              </div>
-              <button type="button" class="btn btn-neon" id="saveQuickWeightBtn">Kaydet</button>
-            </div>
-            <div class="row-wrap mt-8">
-              <button type="button" class="btn btn-ghost btn-sm" data-weight-step="-0.5">-0.5</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-weight-step="-0.1">-0.1</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-weight-step="0.1">+0.1</button>
-              <span class="small" style="margin-left:auto;">Başlangıç: <strong>${formatNumber(profile.startWeight)} kg</strong></span>
+      <!-- 1. SABAH BAŞLANGIÇ KARTI (Akordiyon) -->
+      <section class="card card-accent acc-card ${morningOpen ? 'is-open' : ''}" data-t-acc="todayMorning">
+        <button type="button" class="acc-trigger" data-t-toggle="todayMorning" aria-expanded="${morningOpen}">
+          <div class="acc-trigger-left">
+            <div class="acc-icon">${icon('scale')}</div>
+            <div class="acc-title-wrap">
+              <div class="acc-title">Sabah Başlangıç Kartı</div>
+              <div class="acc-sub">${log.weight != null ? `Bugünkü kilo: ${formatNumber(log.weight)} kg` : 'Sabah namazı sonrası hızlı tartı & hedef görseli'}</div>
             </div>
           </div>
+          <div class="acc-trigger-right">
+            <span class="card-badge neon">${log.weight != null ? 'Tartıldın ✓' : `${formatNumber(nextMs.targetKg)} kg`}</span>
+            <span class="acc-chevron">${icon('chevronDown')}</span>
+          </div>
+        </button>
 
-          <div class="target-mini-box" id="openTransformFromToday" role="button" tabindex="0" title="Dönüşüm galerisini aç">
-            <div class="target-thumb">
-              ${targetPhotoUrl
-                ? `<img src="${targetPhotoUrl}" alt="Hedef aşaması" />`
-                : `${icon('camera')}<span style="margin-top:4px;line-height:1.2;">Hedef Görseli Ekle</span>`}
+        <div class="acc-body">
+          <div class="morning-card-grid">
+            <div>
+              <div class="muted">Günün Kilosunu Hızlıca Gir</div>
+              <div class="weight-entry-row">
+                <div class="weight-input-wrap">
+                  <input type="number" step="0.1" min="30" max="260" id="quickWeightInput" class="input"
+                    value="${displayWeight}" placeholder="${latestWeight}" inputmode="decimal" />
+                  <span class="weight-unit">kg</span>
+                </div>
+                <button type="button" class="btn btn-neon" id="saveQuickWeightBtn">Kaydet</button>
+              </div>
+              <div class="row-wrap mt-8">
+                <button type="button" class="btn btn-ghost btn-sm" data-weight-step="-0.5">-0.5</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-weight-step="-0.1">-0.1</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-weight-step="0.1">+0.1</button>
+                <span class="small" style="margin-left:auto;">Başlangıç: <strong>${formatNumber(profile.startWeight)} kg</strong></span>
+              </div>
             </div>
-            <div class="target-info">
-              <div class="target-stage-label">Sıradaki Kısa Hedef (${escapeHtml(nextMs.title)})</div>
-              <div class="target-stage-kg">${formatNumber(nextMs.targetKg)} kg</div>
-              <div class="target-stage-msg">${escapeHtml(targetMsg)}</div>
+
+            <div class="target-mini-box" id="openTransformFromToday" role="button" tabindex="0" title="Dönüşüm galerisini aç">
+              <div class="target-thumb">
+                ${targetPhotoUrl
+                  ? `<img src="${targetPhotoUrl}" alt="Hedef aşaması" />`
+                  : `${icon('camera')}<span style="margin-top:4px;line-height:1.2;">Hedef Görseli Ekle</span>`}
+              </div>
+              <div class="target-info">
+                <div class="target-stage-label">Sıradaki Kısa Hedef (${escapeHtml(nextMs.title)})</div>
+                <div class="target-stage-kg">${formatNumber(nextMs.targetKg)} kg</div>
+                <div class="target-stage-msg">${escapeHtml(targetMsg)}</div>
+              </div>
             </div>
           </div>
         </div>
@@ -252,7 +269,7 @@ export async function renderTodayView(container, ctx) {
           <section class="card card-tight">
             <div class="row-between">
               <div class="row">
-                <div style="width:42px;height:42px;border-radius:13px;background:var(--neon-dim);color:var(--neon);display:flex;align-items:center;justify-content:center;">
+                <div class="acc-icon" style="width:42px;height:42px;border-radius:13px;">
                   ${icon('workout')}
                 </div>
                 <div>
@@ -268,43 +285,83 @@ export async function renderTodayView(container, ctx) {
         </div>
       </div>
 
-      <!-- 3. KARATAY UYUMLU GÜNLÜK KURAL KUTUCUKLARI -->
-      <section class="card">
-        <div class="card-header">
-          <h2 class="card-title">${icon('check')} Karatay Günlük Kuralları</h2>
-          <span class="card-badge ${rulesPct === 100 && totalRules > 0 ? 'neon' : ''}">${doneRules} / ${totalRules} (%${rulesPct})</span>
-        </div>
+      <!-- 3. KARATAY UYUMLU GÜNLÜK KURAL KUTUCUKLARI (Akordiyon) -->
+      <section class="card acc-card ${rulesOpen ? 'is-open' : ''}" data-t-acc="todayRules">
+        <button type="button" class="acc-trigger" data-t-toggle="todayRules" aria-expanded="${rulesOpen}">
+          <div class="acc-trigger-left">
+            <div class="acc-icon">${icon('check')}</div>
+            <div class="acc-title-wrap">
+              <div class="acc-title">Karatay Günlük Kuralları</div>
+              <div class="acc-sub">${doneRules} / ${totalRules} tamamlandı • Kendi kuralını ekleyip silebilirsin</div>
+            </div>
+          </div>
+          <div class="acc-trigger-right">
+            <span class="card-badge ${rulesPct === 100 && totalRules > 0 ? 'neon' : ''}">%${rulesPct}</span>
+            <span class="acc-chevron">${icon('chevronDown')}</span>
+          </div>
+        </button>
 
-        <div class="progress-track" style="margin-bottom:14px;">
-          <div class="progress-fill" style="width:${rulesPct}%"></div>
-        </div>
+        <div class="acc-body">
+          <div class="progress-track" style="margin-bottom:14px;">
+            <div class="progress-fill" style="width:${rulesPct}%"></div>
+          </div>
 
-        <div class="rules-list">
-          ${rulesHtml || '<div class="empty-state">Henüz günlük kural eklenmemiş. Aşağıdan yeni bir kural ekleyebilirsin.</div>'}
-        </div>
+          <div class="rules-list">
+            ${rulesHtml || '<div class="empty-state">Henüz günlük kural eklenmemiş. Aşağıdan yeni bir kural ekleyebilirsin.</div>'}
+          </div>
 
-        <form class="add-rule-row" id="addRuleForm">
-          <input type="text" id="newRuleInput" class="input" placeholder="Yeni alışkanlık veya kural ekle (ör. 20 dk yürüyüş)..." maxlength="140" />
-          <button type="submit" class="btn btn-neon-soft">${icon('plus')} Ekle</button>
-        </form>
+          <form class="add-rule-row" id="addRuleForm">
+            <input type="text" id="newRuleInput" class="input" placeholder="Yeni alışkanlık veya kural ekle (ör. 20 dk yürüyüş)..." maxlength="140" />
+            <button type="submit" class="btn btn-neon-soft">${icon('plus')} Ekle</button>
+          </form>
+        </div>
       </section>
 
-      <!-- 4. GÜNÜN NOTU & AI KARATAY UZMANINA SOR -->
-      <section class="card">
-        <div class="card-header">
-          <h2 class="card-title">${icon('note')} Günün Notu</h2>
-          <button type="button" class="btn btn-neon-soft btn-sm" id="todayAskAiBtn">
-            ${icon('sparkle')} AI Karatay Uzmanına Sor
-          </button>
-        </div>
-        <textarea id="dayNoteTextarea" class="textarea" placeholder="Bugün nasıl hissettin? Neler yedin, enerjin nasıldı?">${escapeHtml(log.note || '')}</textarea>
-        <div class="row-between mt-8">
-          <span class="small" id="noteSaveStatus">Değişiklikler otomatik olarak bu güne kaydedilir.</span>
-          <button type="button" class="btn btn-ghost btn-sm" id="saveNoteBtn">Notu Kaydet</button>
+      <!-- 4. GÜNÜN NOTU & AI KARATAY UZMANINA SOR (Akordiyon) -->
+      <section class="card acc-card ${noteOpen ? 'is-open' : ''}" data-t-acc="todayNote">
+        <button type="button" class="acc-trigger" data-t-toggle="todayNote" aria-expanded="${noteOpen}">
+          <div class="acc-trigger-left">
+            <div class="acc-icon">${icon('note')}</div>
+            <div class="acc-title-wrap">
+              <div class="acc-title">Günün Notu &amp; AI Asistan</div>
+              <div class="acc-sub">${log.note ? escapeHtml(log.note.slice(0, 60)) : 'Bugünkü hislerini, öğünlerini veya AI notlarını yaz'}</div>
+            </div>
+          </div>
+          <div class="acc-trigger-right">
+            <span class="acc-chevron">${icon('chevronDown')}</span>
+          </div>
+        </button>
+
+        <div class="acc-body">
+          <div class="row-wrap" style="margin-bottom:10px;">
+            <button type="button" class="btn btn-neon-soft btn-sm" id="todayAskAiBtn">
+              ${icon('sparkle')} AI Karatay Uzmanına Sor
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="todaySavedAiBtn">
+              ${icon('bookmark')} Kayıtlı AI Cevaplarım (${(state.ai?.savedAnswers || []).length})
+            </button>
+          </div>
+          <textarea id="dayNoteTextarea" class="textarea" placeholder="Bugün nasıl hissettin? Neler yedin, enerjin nasıldı?">${escapeHtml(log.note || '')}</textarea>
+          <div class="row-between mt-8">
+            <span class="small" id="noteSaveStatus">Değişiklikler otomatik olarak bu güne kaydedilir.</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="saveNoteBtn">Notu Kaydet</button>
+          </div>
         </div>
       </section>
     </div>
   `;
+
+  // Akordiyon aç/kapa
+  container.querySelectorAll('[data-t-toggle]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.tToggle;
+      const card = container.querySelector(`[data-t-acc="${key}"]`);
+      if (!card) return;
+      const open = card.classList.toggle('is-open');
+      btn.setAttribute('aria-expanded', String(open));
+      setAccordionOpen(key, open);
+    });
+  });
 
   // Event bindings
   const weightInput = container.querySelector('#quickWeightInput');
@@ -399,6 +456,10 @@ export async function renderTodayView(container, ctx) {
   });
 
   container.querySelector('#todayAskAiBtn')?.addEventListener('click', () => {
-    ctx.navigate('nutrition', { subTab: 'ai' });
+    ctx.navigate('nutrition', { subTab: 'ai', aiMode: 'chat' });
+  });
+
+  container.querySelector('#todaySavedAiBtn')?.addEventListener('click', () => {
+    ctx.navigate('nutrition', { subTab: 'ai', aiMode: 'saved' });
   });
 }

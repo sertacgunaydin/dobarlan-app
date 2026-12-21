@@ -1,4 +1,4 @@
-// Merkezi LocalStorage Durum Yönetimi (Store)
+// Merkezi LocalStorage Durum Yönetimi — Çoklu Kullanıcı, Kalıcı Tema, AI Bilgi Bankası & Akordiyon Tercihleri
 import {
   DEFAULT_PROFILE,
   DEFAULT_RULES,
@@ -7,14 +7,40 @@ import {
   DEFAULT_PROGRAMS,
   MILESTONE_OFFSETS
 } from './data.js';
+import { DEFAULT_THEME_SETTINGS } from './theme.js';
 import { toISODate, uid } from './utils.js';
 
-const STORAGE_KEY = 'dobarlan_app_state_v1';
+const LEGACY_STORAGE_KEY = 'dobarlan_app_state_v1';
+const ACCOUNTS_KEY = 'dobarlan_accounts_v1';
+const DEFAULT_USER_ID = 'user_default';
 
-function createInitialState() {
+function storageKeyForUser(userId) {
+  return userId === DEFAULT_USER_ID
+    ? LEGACY_STORAGE_KEY
+    : `dobarlan_app_state_u_${userId}`;
+}
+
+function createInitialState(customProfile = {}) {
   return {
-    version: 1,
-    profile: { ...DEFAULT_PROFILE },
+    version: 2,
+    profile: { ...DEFAULT_PROFILE, ...customProfile },
+    theme: { ...DEFAULT_THEME_SETTINGS },
+    ui: {
+      accordions: {
+        // Varsayılan açık/kapalı tercihleri (kullanıcı değiştirdikçe kalıcı saklanır)
+        aiPrompts: false,
+        todayMorning: true,
+        todayRules: true,
+        todayNote: true,
+        workoutTempo: true,
+        workoutHistory: false,
+        progressForm: false,
+        progressHistory: false,
+        guidePrinciples: true,
+        guideAllowed: true,
+        guideAvoid: false
+      }
+    },
     rules: DEFAULT_RULES.map(r => ({ ...r })),
     dailyLogs: {}, // { 'YYYY-MM-DD': { waterCups, checkedRuleIds: [], note, weight, workoutDone, workoutSummary } }
     measurements: [], // [{ id, date, weight, waist, hip, chest, arm, note }]
@@ -27,17 +53,65 @@ function createInitialState() {
     ai: {
       apiKey: '',
       model: 'gemini-3.5-flash-lite',
-      chatHistory: [] // [{ id, role: 'user'|'assistant', text, hasImage, ts }]
+      chatHistory: [], // [{ id, role: 'user'|'assistant', text, hasImage, ts }]
+      savedAnswers: [] // [{ id, title, category, question, answer, note, createdAt }]
     }
   };
 }
 
-let state = loadState();
-const listeners = new Set();
-
-function loadState() {
+// --- Çoklu Kullanıcı Hesap Dizini ---
+function loadAccounts() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(ACCOUNTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.users) && parsed.users.length) {
+        if (!parsed.users.some(u => u.id === parsed.activeUserId)) {
+          parsed.activeUserId = parsed.users[0].id;
+        }
+        return parsed;
+      }
+    }
+  } catch {
+    // Varsayılanı oluştur
+  }
+
+  // Mevcut ilk kullanıcıyı (varsa profil adıyla) güvenli şekilde taşı
+  let initialName = DEFAULT_PROFILE.name;
+  try {
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || 'null');
+    if (legacy?.profile?.name) initialName = legacy.profile.name;
+  } catch {
+    // yoksay
+  }
+
+  const fresh = {
+    activeUserId: DEFAULT_USER_ID,
+    users: [
+      { id: DEFAULT_USER_ID, name: initialName, createdAt: Date.now() }
+    ]
+  };
+  try {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(fresh));
+  } catch {
+    // yoksay
+  }
+  return fresh;
+}
+
+let accounts = loadAccounts();
+
+function saveAccounts() {
+  try {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+  } catch (e) {
+    console.error('Hesap listesi kayıt hatası:', e);
+  }
+}
+
+function loadUserState(userId) {
+  try {
+    const raw = localStorage.getItem(storageKeyForUser(userId));
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw);
     const base = createInitialState();
@@ -45,13 +119,25 @@ function loadState() {
       ...base,
       ...parsed,
       profile: { ...base.profile, ...(parsed.profile || {}) },
+      theme: { ...base.theme, ...(parsed.theme || {}) },
+      ui: {
+        accordions: {
+          ...base.ui.accordions,
+          ...(parsed.ui?.accordions || {})
+        }
+      },
       reminders: {
         morningWeigh: { ...base.reminders.morningWeigh, ...(parsed.reminders?.morningWeigh || {}) },
         morningWorkout: { ...base.reminders.morningWorkout, ...(parsed.reminders?.morningWorkout || {}) },
         waterInterval: { ...base.reminders.waterInterval, ...(parsed.reminders?.waterInterval || {}) },
         eveningCutoff: { ...base.reminders.eveningCutoff, ...(parsed.reminders?.eveningCutoff || {}) }
       },
-      ai: { ...base.ai, ...(parsed.ai || {}) },
+      ai: {
+        ...base.ai,
+        ...(parsed.ai || {}),
+        chatHistory: Array.isArray(parsed.ai?.chatHistory) ? parsed.ai.chatHistory : [],
+        savedAnswers: Array.isArray(parsed.ai?.savedAnswers) ? parsed.ai.savedAnswers : []
+      },
       rules: Array.isArray(parsed.rules) && parsed.rules.length ? parsed.rules : base.rules,
       programs: Array.isArray(parsed.programs) && parsed.programs.length ? parsed.programs : base.programs
     };
@@ -60,9 +146,18 @@ function loadState() {
   }
 }
 
+let state = loadUserState(accounts.activeUserId);
+const listeners = new Set();
+
 export function saveState() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(storageKeyForUser(accounts.activeUserId), JSON.stringify(state));
+    // Aktif kullanıcının ismini hesap listesinde de güncel tut
+    const curUser = accounts.users.find(u => u.id === accounts.activeUserId);
+    if (curUser && state.profile?.name && curUser.name !== state.profile.name) {
+      curUser.name = state.profile.name;
+      saveAccounts();
+    }
   } catch (e) {
     console.error('LocalStorage kayıt hatası:', e);
   }
@@ -76,6 +171,115 @@ export function subscribe(fn) {
 
 export function getState() {
   return state;
+}
+
+// --- Çoklu Kullanıcı Yönetimi ---
+export function getAccountsInfo() {
+  return {
+    activeUserId: accounts.activeUserId,
+    users: accounts.users.map(u => ({ ...u }))
+  };
+}
+
+export function createUserAccount({
+  name,
+  age = 40,
+  heightCm = 170,
+  startWeight = 80,
+  targetWeight = 68,
+  themeMode = 'dark',
+  accentColor = '#B4F82D',
+  copyApiKey = true
+}) {
+  const cleanName = (name || '').trim();
+  if (!cleanName) throw new Error('Lütfen kullanıcı adı girin.');
+
+  const newId = uid('usr');
+  const currentApiKey = copyApiKey ? (state.ai?.apiKey || '') : '';
+  const currentModel = state.ai?.model || 'gemini-3.5-flash-lite';
+
+  const freshState = createInitialState({
+    name: cleanName,
+    age: Number(age) || 40,
+    heightCm: Number(heightCm) || 170,
+    startWeight: Number(startWeight) || 80,
+    targetWeight: Number(targetWeight) || 68
+  });
+  freshState.theme = {
+    mode: themeMode === 'light' ? 'light' : 'dark',
+    accent: accentColor || DEFAULT_THEME_SETTINGS.accent
+  };
+  freshState.ai.apiKey = currentApiKey;
+  freshState.ai.model = currentModel;
+
+  accounts.users.push({ id: newId, name: cleanName, createdAt: Date.now() });
+  accounts.activeUserId = newId;
+  saveAccounts();
+
+  state = freshState;
+  saveState();
+  return newId;
+}
+
+export function switchUserAccount(userId) {
+  if (!accounts.users.some(u => u.id === userId)) return false;
+  if (accounts.activeUserId === userId) return true;
+  accounts.activeUserId = userId;
+  saveAccounts();
+  state = loadUserState(userId);
+  listeners.forEach(fn => fn(state));
+  return true;
+}
+
+export function collectMediaIdsFromState(st) {
+  const ids = [];
+  if (!st) return ids;
+  if (st.profile?.avatarMediaId) ids.push(st.profile.avatarMediaId);
+  (st.favorites || []).forEach(f => { if (f.mediaId) ids.push(f.mediaId); });
+  (st.programs || []).forEach(p => {
+    (p.exercises || []).forEach(ex => { if (ex.mediaId) ids.push(ex.mediaId); });
+  });
+  Object.values(st.milestones || {}).forEach(m => { if (m?.mediaId) ids.push(m.mediaId); });
+  return ids;
+}
+
+export function deleteUserAccount(userId) {
+  if (accounts.users.length <= 1) return { deleted: false, mediaIds: [] };
+  const targetState = userId === accounts.activeUserId ? state : loadUserState(userId);
+  const mediaIds = collectMediaIdsFromState(targetState);
+
+  try {
+    localStorage.removeItem(storageKeyForUser(userId));
+  } catch {
+    // yoksay
+  }
+
+  accounts.users = accounts.users.filter(u => u.id !== userId);
+  if (accounts.activeUserId === userId) {
+    accounts.activeUserId = accounts.users[0].id;
+    state = loadUserState(accounts.activeUserId);
+  }
+  saveAccounts();
+  listeners.forEach(fn => fn(state));
+  return { deleted: true, mediaIds };
+}
+
+// --- Tema & UI Akordiyon Tercihleri ---
+export function updateTheme(patch) {
+  state.theme = { ...state.theme, ...patch };
+  saveState();
+}
+
+export function getAccordionOpen(key, fallback = true) {
+  const map = state.ui?.accordions || {};
+  return typeof map[key] === 'boolean' ? map[key] : fallback;
+}
+
+export function setAccordionOpen(key, isOpen) {
+  if (!state.ui) state.ui = { accordions: {} };
+  if (!state.ui.accordions) state.ui.accordions = {};
+  state.ui.accordions[key] = Boolean(isOpen);
+  saveState();
 }
 
 // --- Günlük Kayıtlar ---
@@ -110,7 +314,6 @@ function ensureDayLog(dateIso) {
 export function setWaterCups(dateIso, cups) {
   const log = ensureDayLog(dateIso);
   log.waterCups = Math.max(0, Math.min(30, cups));
-  // Su hedefine ulaşınca ilgili kuralı otomatik işaretle
   const waterRule = state.rules.find(r => r.autoKey === 'water');
   if (waterRule) {
     if (log.waterCups >= (state.profile.waterGoalCups || 10)) {
@@ -157,7 +360,6 @@ export function appendToDayNote(dateIso, addition) {
   saveState();
 }
 
-// Hızlı kilo girişi: hem günün kaydına hem Gelişim ölçümlerine işler
 export function logQuickWeight(dateIso, weightVal) {
   const w = Number(weightVal);
   if (!Number.isFinite(w) || w < 30 || w > 300) return false;
@@ -171,7 +373,6 @@ export function logQuickWeight(dateIso, weightVal) {
     log.checkedRuleIds.push(weighRule.id);
   }
 
-  // Aynı tarihte ölçüm varsa kilosunu güncelle, yoksa ekle
   const existing = state.measurements.find(m => m.date === dateIso);
   if (existing) {
     existing.weight = rounded;
@@ -237,9 +438,6 @@ export function getLatestWeight() {
   return Number(state.profile.startWeight) || 100;
 }
 
-/**
- * Sıradaki kısa hedef aşamasını hesaplar (Başlangıç, -3, -5, -8, -10, -13, -15, -17, -20 kg)
- */
 export function getNextMilestone() {
   const start = Number(state.profile.startWeight) || 100;
   const current = getLatestWeight();
@@ -259,7 +457,6 @@ export function getNextMilestone() {
       };
     }
   }
-  // Hepsi tamamlandıysa son aşama
   const last = MILESTONE_OFFSETS[MILESTONE_OFFSETS.length - 1];
   return {
     ...last,
@@ -399,7 +596,7 @@ export function updateMilestone(msId, patch) {
   saveState();
 }
 
-// --- Profil, Hatırlatıcılar, AI ---
+// --- Profil, Hatırlatıcılar, AI & Kayıtlı AI Cevaplarım ---
 export function updateProfile(patch) {
   state.profile = { ...state.profile, ...patch };
   saveState();
@@ -423,15 +620,42 @@ export function pushAiMessage(msg) {
     hasImage: Boolean(msg.hasImage),
     ts: Date.now()
   });
-  // Hafızayı şişirmemek için son 40 mesajı tut
-  if (state.ai.chatHistory.length > 40) {
-    state.ai.chatHistory = state.ai.chatHistory.slice(-40);
+  if (state.ai.chatHistory.length > 100) {
+    state.ai.chatHistory = state.ai.chatHistory.slice(-100);
   }
   saveState();
 }
 
 export function clearAiHistory() {
   state.ai.chatHistory = [];
+  saveState();
+}
+
+export function saveAiAnswer({ title, category = 'Beslenme', question = '', answer, note = '' }) {
+  if (!state.ai.savedAnswers) state.ai.savedAnswers = [];
+  const item = {
+    id: uid('aisave'),
+    title: (title || 'AI Karatay Notu').trim(),
+    category: category || 'Beslenme',
+    question: (question || '').trim(),
+    answer: (answer || '').trim(),
+    note: (note || '').trim(),
+    createdAt: Date.now()
+  };
+  state.ai.savedAnswers.unshift(item);
+  saveState();
+  return item;
+}
+
+export function updateSavedAiAnswer(id, patch) {
+  const item = (state.ai.savedAnswers || []).find(a => a.id === id);
+  if (!item) return;
+  Object.assign(item, patch);
+  saveState();
+}
+
+export function deleteSavedAiAnswer(id) {
+  state.ai.savedAnswers = (state.ai.savedAnswers || []).filter(a => a.id !== id);
   saveState();
 }
 
@@ -449,13 +673,27 @@ export function importStateSnapshot(snapshot) {
     ...base,
     ...snapshot,
     profile: { ...base.profile, ...(snapshot.profile || {}) },
-    ai: { ...base.ai, ...(snapshot.ai || {}) }
+    theme: { ...base.theme, ...(snapshot.theme || {}) },
+    ui: {
+      accordions: {
+        ...base.ui.accordions,
+        ...(snapshot.ui?.accordions || {})
+      }
+    },
+    ai: {
+      ...base.ai,
+      ...(snapshot.ai || {}),
+      savedAnswers: Array.isArray(snapshot.ai?.savedAnswers) ? snapshot.ai.savedAnswers : []
+    }
   };
   saveState();
 }
 
 export function resetAllState() {
-  state = createInitialState();
+  const currentTheme = { ...(state.theme || DEFAULT_THEME_SETTINGS) };
+  const currentName = state.profile?.name || DEFAULT_PROFILE.name;
+  state = createInitialState({ name: currentName });
+  state.theme = currentTheme; // Tema ve renk tercihini sıfırlamada bile koru
   saveState();
 }
 

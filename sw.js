@@ -1,5 +1,5 @@
 // Dobarlan PWA Service Worker — Kodlar için Network-First (anında güncelleme), Çevrimdışı Destekli
-const CACHE_NAME = 'dobarlan-pwa-v3';
+const CACHE_NAME = 'dobarlan-pwa-v4';
 
 const APP_ASSETS = [
   './',
@@ -8,6 +8,7 @@ const APP_ASSETS = [
   './css/style.css',
   './js/vendor/chart.umd.min.js',
   './js/app.js',
+  './js/theme.js',
   './js/store.js',
   './js/db.js',
   './js/data.js',

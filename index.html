@@ -20,6 +20,19 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="./css/style.css" />
+  <script>
+    (function () {
+      try {
+        var acc = JSON.parse(localStorage.getItem('dobarlan_accounts_v1') || 'null');
+        var uid = acc && acc.activeUserId ? acc.activeUserId : 'user_default';
+        var key = uid === 'user_default' ? 'dobarlan_app_state_v1' : 'dobarlan_app_state_u_' + uid;
+        var st = JSON.parse(localStorage.getItem(key) || 'null');
+        if (st && st.theme && st.theme.mode === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -39,9 +52,13 @@
 
       <div class="sidebar-footer">
         <div class="sidebar-mini-stat" id="sidebarMiniStat"></div>
+        <button type="button" class="btn btn-ghost btn-block sidebar-settings-btn" id="sidebarUsersBtn">
+          <span class="btn-icon" data-icon="users"></span>
+          <span id="sidebarUsersLabel">Kullanıcı Değiştir / Ekle</span>
+        </button>
         <button type="button" class="btn btn-ghost btn-block sidebar-settings-btn" id="sidebarSettingsBtn">
           <span class="btn-icon" data-icon="settings"></span>
-          <span>Ayarlar &amp; Profil</span>
+          <span>Ayarlar &amp; Tema</span>
         </button>
         <button type="button" class="btn btn-neon-soft btn-block hidden" id="sidebarInstallBtn">
           <span class="btn-icon" data-icon="download"></span>
@@ -67,10 +84,13 @@
               <button type="button" class="icon-btn hidden" id="mobileInstallBtn" title="Ana Ekrana Ekle" aria-label="Uygulamayı Kur">
                 <span data-icon="download"></span>
               </button>
+              <button type="button" class="icon-btn" id="headerUsersBtn" title="Kullanıcı Değiştir veya Yeni Kullanıcı Ekle" aria-label="Kullanıcılar">
+                <span data-icon="users"></span>
+              </button>
               <button type="button" class="icon-btn" id="headerEnergyBtn" title="Halsiz / Yorgunum Desteği" aria-label="Enerji Desteği">
                 <span data-icon="bolt"></span>
               </button>
-              <button type="button" class="icon-btn" id="headerSettingsBtn" title="Ayarlar ve Profil" aria-label="Ayarlar ve Profil">
+              <button type="button" class="icon-btn" id="headerSettingsBtn" title="Ayarlar, Tema ve Profil" aria-label="Ayarlar ve Profil">
                 <span data-icon="settings"></span>
               </button>
             </div>

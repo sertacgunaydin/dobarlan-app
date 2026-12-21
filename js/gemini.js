@@ -44,8 +44,8 @@ export async function askKaratayAI({ text, imageBase64, imageMime = 'image/jpeg'
   const model = normalizeModelId(ai.model);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  // Kısa bağlam için son 6 sohbet mesajını (metin olarak) ekle
-  const historyParts = (ai.chatHistory || []).slice(-6).map(m => ({
+  // Bağlam için son 10 sohbet mesajını (metin olarak) ekle
+  const historyParts = (ai.chatHistory || []).slice(-10).map(m => ({
     role: m.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: m.text }]
   }));
@@ -74,7 +74,7 @@ export async function askKaratayAI({ text, imageBase64, imageMime = 'image/jpeg'
     ],
     generationConfig: {
       temperature: 0.65,
-      maxOutputTokens: 900
+      maxOutputTokens: 1600
     }
   };
 

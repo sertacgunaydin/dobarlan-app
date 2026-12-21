@@ -13,6 +13,63 @@ export function escapeHtml(str = '') {
     .replace(/'/g, '&#39;');
 }
 
+// AI yanıtlarındaki basit Markdown'ı (**kalın**, listeler, başlıklar) güvenli HTML'e çevirir
+export function formatAiMarkdown(raw = '') {
+  const safe = escapeHtml(raw);
+  const lines = safe.split('\n');
+  let html = '';
+  let inList = false;
+
+  const inlineFormat = (txt) => txt
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code class="ai-inline-code">$1</code>');
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (inList) { html += '</ul>'; inList = false; }
+      continue;
+    }
+
+    const bulletMatch = line.match(/^[-*•]\s+(.*)$/);
+    const numMatch = line.match(/^\d+\.\s+(.*)$/);
+    const headingMatch = line.match(/^#{1,3}\s+(.*)$/);
+
+    if (headingMatch) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<div class="ai-md-h">${inlineFormat(headingMatch[1])}</div>`;
+    } else if (bulletMatch || numMatch) {
+      if (!inList) { html += '<ul class="ai-md-list">'; inList = true; }
+      html += `<li>${inlineFormat((bulletMatch || numMatch)[1])}</li>`;
+    } else {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<p class="ai-md-p">${inlineFormat(line)}</p>`;
+    }
+  }
+  if (inList) html += '</ul>';
+  return html || `<p class="ai-md-p">${inlineFormat(safe)}</p>`;
+}
+
+export async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  return ok;
+}
+
 // Yerel saat dilimine göre YYYY-MM-DD
 export function toISODate(date = new Date()) {
   const d = new Date(date);

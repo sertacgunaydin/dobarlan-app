@@ -1,10 +1,12 @@
 // Ana Uygulama Kontrolcüsü — Navigasyon, Haftalık Şerit, Header, PWA Kurulumu
 import {
   getState,
+  getAccountsInfo,
   getLatestWeight,
   getNextMilestone,
   hasDayActivity
 } from './store.js';
+import { applyThemeToDocument } from './theme.js';
 import { getMediaUrl } from './db.js';
 import { icon } from './icons.js';
 import {
@@ -80,11 +82,19 @@ async function renderHeaderAndSidebarStat() {
 
   const nameEl = document.getElementById('greetingName');
   const subEl = document.getElementById('greetingSub');
+  const accInfo = getAccountsInfo();
   if (nameEl) nameEl.textContent = `Merhaba, ${profile.name || 'Dostum'}`;
   if (subEl) {
     subEl.textContent = nextMs.completedAll
       ? `Güncel: ${formatNumber(currentW)} kg • Büyük hedef tamamlandı!`
       : `Güncel: ${formatNumber(currentW)} kg • Sıradaki hedef: ${formatNumber(nextMs.targetKg)} kg (${nextMs.title})`;
+  }
+
+  const usersLabel = document.getElementById('sidebarUsersLabel');
+  if (usersLabel) {
+    usersLabel.textContent = accInfo.users.length > 1
+      ? `${profile.name} (${accInfo.users.length} kişi)`
+      : 'Kullanıcı Ekle / Değiştir';
   }
 
   // PC Sidebar Mini Özet
@@ -157,7 +167,7 @@ function makeCtx() {
     get selectedDate() { return selectedDate; },
     navigate,
     rerender: () => renderAll(),
-    openSettings: () => openSettingsModal(makeCtx())
+    openSettings: (section = null) => openSettingsModal(makeCtx(), section)
   };
 }
 
@@ -189,6 +199,7 @@ async function renderActiveView(params = {}) {
 }
 
 async function renderAll(params = {}) {
+  applyThemeToDocument(getState().theme);
   renderNavs();
   renderWeekStrip();
   await renderHeaderAndSidebarStat();
@@ -204,10 +215,11 @@ export function navigate(tabId, params = {}) {
 }
 
 function bindGlobalEvents() {
-  const ctx = makeCtx();
   document.getElementById('headerSettingsBtn')?.addEventListener('click', () => openSettingsModal(makeCtx()));
   document.getElementById('sidebarSettingsBtn')?.addEventListener('click', () => openSettingsModal(makeCtx()));
-  document.getElementById('headerGreeting')?.addEventListener('click', () => openSettingsModal(makeCtx()));
+  document.getElementById('headerUsersBtn')?.addEventListener('click', () => openSettingsModal(makeCtx(), 'users'));
+  document.getElementById('sidebarUsersBtn')?.addEventListener('click', () => openSettingsModal(makeCtx(), 'users'));
+  document.getElementById('headerGreeting')?.addEventListener('click', () => openSettingsModal(makeCtx(), 'profile'));
   document.getElementById('headerEnergyBtn')?.addEventListener('click', () => openEnergySosModal(makeCtx()));
 
   document.getElementById('weekPrevBtn')?.addEventListener('click', () => {

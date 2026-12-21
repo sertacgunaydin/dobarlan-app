@@ -1,6 +1,8 @@
 // 3. ANTRENMAN EKRANI & TAM EKRAN OYNATICI — 43 Yaş / 100 Kg Eklem Dostu Programlar
 import {
   getState,
+  getAccordionOpen,
+  setAccordionOpen,
   getActiveProgram,
   setActiveProgram,
   updateProgram,
@@ -134,40 +136,57 @@ export async function renderWorkoutView(container, ctx) {
   const renderPhaseGroup = (phase) => {
     const list = program.exercises.filter(e => e.phase === phase);
     if (!list.length) return '';
+    const accKey = `workoutPhase_${phase}`;
+    const isOpen = getAccordionOpen(accKey, phase === 'main');
+    const subText = phase === 'main'
+      ? `${program.workSec} sn çalış / ${program.restSec} sn dinlen × ${program.rounds} tur`
+      : 'Eklem hazırlığı ve rahatlama';
+
     return `
-      <div class="stack" style="gap:10px;">
-        <div class="row-between">
-          <span class="phase-badge ${phase}">${phaseTitle[phase]} (${list.length})</span>
-          <span class="small">${phase === 'main' ? `${program.workSec} sn çalış / ${program.restSec} sn dinlen × ${program.rounds} tur` : 'Eklem hazırlığı ve rahatlama'}</span>
+      <section class="card acc-card ${isOpen ? 'is-open' : ''}" data-w-acc="${accKey}">
+        <button type="button" class="acc-trigger" data-w-toggle="${accKey}" aria-expanded="${isOpen}">
+          <div class="acc-trigger-left">
+            <span class="phase-badge ${phase}">${phaseTitle[phase]}</span>
+            <div class="acc-title-wrap">
+              <div class="acc-title">${phaseTitle[phase]} Hareketleri (${list.length})</div>
+              <div class="acc-sub">${subText}</div>
+            </div>
+          </div>
+          <div class="acc-trigger-right"><span class="acc-chevron">${icon('chevronDown')}</span></div>
+        </button>
+        <div class="acc-body">
+          <div class="stack" style="gap:10px;">
+            ${list.map(ex => {
+              const sec = phase === 'main' ? program.workSec : (ex.durationSec || 60);
+              return `
+                <article class="card exercise-card" style="background:var(--bg-card-2);box-shadow:none;">
+                  <div class="exercise-media-box">${mediaHtmlMap[ex.id]}</div>
+                  <div style="min-width:0;">
+                    <div class="row-between" style="align-items:flex-start;gap:6px;">
+                      <div style="font-weight:800;font-size:15px;color:var(--text-primary);">${escapeHtml(ex.name)}</div>
+                      <span class="chip chip-neon" style="flex-shrink:0;">${sec} sn</span>
+                    </div>
+                    <p class="muted" style="margin:5px 0 10px;line-height:1.42;font-size:13px;">${escapeHtml(ex.cue || 'Kontrollü ve eklemleri zorlamadan uygula.')}</p>
+                    <div class="row-wrap" style="gap:6px;">
+                      <button type="button" class="btn btn-ghost btn-sm" data-edit-ex="${escapeHtml(ex.id)}">
+                        ${icon('video')} Medya / Düzenle
+                      </button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-del-ex="${escapeHtml(ex.id)}" aria-label="Hareketi sil" style="color:var(--danger);">
+                        ${icon('trash')}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
         </div>
-        ${list.map(ex => {
-          const sec = phase === 'main' ? program.workSec : (ex.durationSec || 60);
-          return `
-            <article class="card exercise-card">
-              <div class="exercise-media-box">${mediaHtmlMap[ex.id]}</div>
-              <div style="min-width:0;">
-                <div class="row-between" style="align-items:flex-start;gap:6px;">
-                  <div style="font-weight:800;font-size:15px;color:var(--text-primary);">${escapeHtml(ex.name)}</div>
-                  <span class="chip chip-neon" style="flex-shrink:0;">${sec} sn</span>
-                </div>
-                <p class="muted" style="margin:5px 0 10px;line-height:1.42;font-size:13px;">${escapeHtml(ex.cue || 'Kontrollü ve eklemleri zorlamadan uygula.')}</p>
-                <div class="row-wrap" style="gap:6px;">
-                  <button type="button" class="btn btn-ghost btn-sm" data-edit-ex="${escapeHtml(ex.id)}">
-                    ${icon('video')} Medya / Düzenle
-                  </button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-del-ex="${escapeHtml(ex.id)}" aria-label="Hareketi sil" style="color:var(--danger);">
-                    ${icon('trash')}
-                  </button>
-                </div>
-              </div>
-            </article>
-          `;
-        }).join('')}
-      </div>
+      </section>
     `;
   };
 
   const recentHistory = (state.workoutHistory || []).slice(0, 5);
+  const histOpen = getAccordionOpen('workoutHistory', false);
 
   container.innerHTML = `
     <div class="stack">
@@ -260,28 +279,47 @@ export async function renderWorkoutView(container, ctx) {
 
       ${program.exercises.length === 0 ? `<div class="empty-state">Bu programda henüz hareket yok. "Hareket Ekle" ile kendi hareketlerini oluşturabilirsin.</div>` : ''}
 
-      <!-- Son Tamamlanan Antrenmanlar -->
-      <section class="card">
-        <div class="card-header">
-          <h3 class="card-title">${icon('trophy')} Son Antrenman Geçmişi</h3>
-          <span class="card-badge">${state.workoutHistory.length} kayıt</span>
-        </div>
-        ${recentHistory.length ? `
-          <div class="stack" style="gap:8px;">
-            ${recentHistory.map(h => `
-              <div class="row-between" style="padding:10px 12px;border-radius:12px;background:var(--bg-card-2);">
-                <div>
-                  <div style="font-weight:700;font-size:13.5px;">${escapeHtml(h.programName)}</div>
-                  <div class="small">${formatShortDate(h.date)} • ${Math.max(1, Math.round(h.durationSec / 60))} dk • ${h.rounds} Tur${h.repNote ? ' • ' + escapeHtml(h.repNote) : ''}</div>
-                </div>
-                <span class="chip chip-neon">Tamamlandı ✓</span>
-              </div>
-            `).join('')}
+      <!-- Son Tamamlanan Antrenmanlar (Akordiyon) -->
+      <section class="card acc-card ${histOpen ? 'is-open' : ''}" data-w-acc="workoutHistory">
+        <button type="button" class="acc-trigger" data-w-toggle="workoutHistory" aria-expanded="${histOpen}">
+          <div class="acc-trigger-left">
+            <div class="acc-icon">${icon('trophy')}</div>
+            <div class="acc-title-wrap">
+              <div class="acc-title">Son Antrenman Geçmişi</div>
+              <div class="acc-sub">${state.workoutHistory.length} tamamlanan antrenman</div>
+            </div>
           </div>
-        ` : `<div class="muted">İlk antrenmanını tamamladığında burada otomatik olarak görünecek.</div>`}
+          <div class="acc-trigger-right"><span class="acc-chevron">${icon('chevronDown')}</span></div>
+        </button>
+        <div class="acc-body">
+          ${recentHistory.length ? `
+            <div class="stack" style="gap:8px;">
+              ${recentHistory.map(h => `
+                <div class="row-between" style="padding:10px 12px;border-radius:12px;background:var(--bg-card-2);">
+                  <div>
+                    <div style="font-weight:700;font-size:13.5px;">${escapeHtml(h.programName)}</div>
+                    <div class="small">${formatShortDate(h.date)} • ${Math.max(1, Math.round(h.durationSec / 60))} dk • ${h.rounds} Tur${h.repNote ? ' • ' + escapeHtml(h.repNote) : ''}</div>
+                  </div>
+                  <span class="chip chip-neon">Tamamlandı ✓</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<div class="muted">İlk antrenmanını tamamladığında burada otomatik olarak görünecek.</div>`}
+        </div>
       </section>
     </div>
   `;
+
+  container.querySelectorAll('[data-w-toggle]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.wToggle;
+      const card = container.querySelector(`[data-w-acc="${key}"]`);
+      if (!card) return;
+      const open = card.classList.toggle('is-open');
+      btn.setAttribute('aria-expanded', String(open));
+      setAccordionOpen(key, open);
+    });
+  });
 
   // Event bindings
   container.querySelectorAll('[data-select-prog]').forEach(btn => {
