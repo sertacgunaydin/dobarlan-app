@@ -248,6 +248,10 @@ export async function openSettingsModal(ctx) {
           ${icon('upload')} JSON Yedekten Geri Yükle
         </button>
 
+        <button type="button" class="btn btn-ghost btn-block" id="refreshAppCacheBtn">
+          ${icon('sparkle')} Güncellemeleri Denetle (Veriler Korunur)
+        </button>
+
         <button type="button" class="btn btn-danger btn-block mt-8" id="resetAllBtn">
           ${icon('trash')} Tüm Verileri Sıfırla
         </button>
@@ -502,6 +506,23 @@ export async function openSettingsModal(ctx) {
           ctx.rerender();
         } catch (err) {
           showToast('Geri yükleme başarısız: ' + (err.message || 'Geçersiz dosya'), 'error');
+        }
+      });
+
+      body.querySelector('#refreshAppCacheBtn')?.addEventListener('click', async () => {
+        try {
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(k => caches.delete(k)));
+          }
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(r => r.update().catch(() => {})));
+          }
+          showToast('Uygulama önbelleği temizlendi, yenileniyor...');
+          setTimeout(() => window.location.reload(), 500);
+        } catch {
+          window.location.reload();
         }
       });
 

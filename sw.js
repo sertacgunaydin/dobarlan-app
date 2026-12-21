@@ -1,5 +1,5 @@
-// Dobarlan PWA Service Worker — Çevrimdışı App Shell & Statik Varlık Önbelleği
-const CACHE_NAME = 'dobarlan-pwa-v2';
+// Dobarlan PWA Service Worker — Kodlar için Network-First (anında güncelleme), Çevrimdışı Destekli
+const CACHE_NAME = 'dobarlan-pwa-v3';
 
 const APP_ASSETS = [
   './',
@@ -30,16 +30,24 @@ const APP_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_ASSETS))
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -48,32 +56,48 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Gemini API ve dış dinamik istekleri önbelleğe alma
+  // Gemini API isteklerini asla önbelleğe alma
   if (url.hostname.includes('generativelanguage.googleapis.com')) {
     return;
   }
 
-  // Aynı origin statik varlıklar: Cache First + Arka planda güncelleme
+  // Aynı origin dosyaları
   if (url.origin === self.location.origin) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const networkFetch = fetch(request)
-          .then((res) => {
+    const isHeavyStatic = /\/(icons|vendor)\//.test(url.pathname);
+
+    if (isHeavyStatic) {
+      // İkonlar ve Chart.js: Cache-First
+      event.respondWith(
+        caches.match(request).then((cached) => {
+          if (cached) return cached;
+          return fetch(request).then((res) => {
             if (res && res.status === 200) {
               const clone = res.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
             }
             return res;
-          })
-          .catch(() => cached);
+          });
+        })
+      );
+      return;
+    }
 
-        return cached || networkFetch;
-      })
+    // HTML / CSS / JS dosyaları: Network-First (güncellemeler telefona anında düşer, internet yoksa cache'ten açılır)
+    event.respondWith(
+      fetch(request, { cache: 'no-cache' })
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match(request))
     );
     return;
   }
 
-  // Google Fonts gibi dış varlıklar için Network First + Cache Fallback
+  // Google Fonts vb. dış varlıklar: Network-First + Cache Fallback
   event.respondWith(
     fetch(request)
       .then((res) => {
